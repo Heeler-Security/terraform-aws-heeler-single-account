@@ -35,7 +35,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
-| <a name="input_customer_managed_k8s_rbac"></a> [customer\_managed\_k8s\_rbac](#input\_customer\_managed\_k8s\_rbac) | Set true when Heeler's Kubernetes access comes from the heeler-inventory-reader ClusterRole you apply yourself instead of AmazonEKSAdminViewPolicy. Heeler then creates no EKS access entry and associates no access policy, so the module creates no HeelerEKS policy. | `bool` | `false` | no |
+| <a name="input_customer_managed_k8s_rbac"></a> [customer\_managed\_k8s\_rbac](#input\_customer\_managed\_k8s\_rbac) | Set true when Heeler's Kubernetes access comes from the heeler-inventory-reader ClusterRole you apply yourself instead of an AWS-managed EKS access policy (AmazonEKSAdminViewPolicy or AmazonEKSViewPolicy). Heeler then creates no EKS access entry and associates no access policy, so the module creates no HeelerEKS policy. | `bool` | `false` | no |
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External Id to use when Heeler assumes the role in the account. | `string` | n/a | yes |
 | <a name="input_heeler_eks_policy"></a> [heeler\_eks\_policy](#input\_heeler\_eks\_policy) | The name of the IAM Policy that is used for communication with EKS clusters | `string` | `"HeelerEKS"` | no |
 | <a name="input_heeler_policy_name"></a> [heeler\_policy\_name](#input\_heeler\_policy\_name) | The name of the IAM Policy that will be assigned to Heeler roles | `string` | `"Heeler"` | no |
@@ -48,7 +48,19 @@ No modules.
 |---|---|
 | `heeler_role_arn` | IAM role ARN to enter in the Heeler Role ARN field. |
 
-Retrieve it after apply:
+Export it from your root module and retrieve it after apply:
+
+```hcl
+module "heeler" {
+  source      = "Heeler-Security/heeler-single-account/aws"
+  version     = "~> 2.1"
+  external_id = "<External ID from the Heeler setup wizard>"
+}
+
+output "heeler_role_arn" {
+  value = module.heeler.heeler_role_arn
+}
+```
 
 ```bash
 terraform output -raw heeler_role_arn
@@ -62,9 +74,20 @@ The role gets three policies:
 2. `Heeler`, which explicitly denies the reads `ReadOnlyAccess` grants that return stored customer payload or credentials (object bodies and versions, table items, stream records, queue and archived email messages, media, health and genomic records, Windows passwords and identity tokens), and allows `elasticloadbalancing:GetLoadBalancerWebACL`, `lambda:GetFunction` and `ssm:SendCommand`. `ssm:SendCommand` is used only for EC2 workload analysis.
 3. `HeelerEKS`, which lets Heeler create its own EKS access entry and associate `AmazonEKSAdminViewPolicy` or `AmazonEKSViewPolicy` with it. Set `customer_managed_k8s_rbac = true` if you grant Heeler cluster access with the `heeler-inventory-reader` ClusterRole instead; the module then creates no `HeelerEKS` policy.
 
+## Customer-managed Kubernetes RBAC
+
+By default Heeler creates an EKS access entry for this role and associates `AmazonEKSAdminViewPolicy` with it. That policy also grants read on Kubernetes Secrets, which Heeler never calls. You can instead grant cluster access yourself with the `heeler-inventory-reader` ClusterRole, which Heeler support provides.
+
+`customer_managed_k8s_rbac = true` changes only this role's IAM permissions: the module stops creating `HeelerEKS`, so the role can no longer create access entries or associate access policies. It does not change anything in your clusters or in Heeler. Switch every cluster first, then set the flag:
+
+1. In Heeler, set the Kubernetes access default of this AWS connection to **Your ClusterRole**, and set any cluster pinned to an AWS policy to **Follow the cloud connection** or **A ClusterRole you manage**. Until then, on clusters that use access entries, Heeler keeps trying to create its own access entry and associate a policy, and fails once `HeelerEKS` is gone.
+2. On each cluster, map the role to the `heeler-readers` Kubernetes group (through its access entry, or `aws-auth` on a ConfigMap-only cluster) and apply the complete `heeler-inventory-reader` manifest (ClusterRole and binding) that Heeler support supplies for your Heeler version. Keep any groups and username the access entry already has. Confirm that `heeler-readers` can read the cluster before you go on.
+3. Remove `AmazonEKSAdminViewPolicy` and `AmazonEKSViewPolicy` from the role's access entry on each cluster where they are associated. Associating a policy never removes another, and the role keeps whatever is associated until you remove it. Then check that the role has no other Kubernetes grant that reads Secrets, for example a RoleBinding on one of the groups or the username you kept, and remove any you did not intend.
+4. Once Heeler's inventory of every cluster works through the ClusterRole, set `customer_managed_k8s_rbac = true` and apply.
+
 ## Upgrade from 2.0.0 to 2.1.0
 
-No input changes are required. The `Heeler` policy is updated in place with the wider deny list and `elasticloadbalancing:GetLoadBalancerWebACL`, and `HeelerEKS` is updated in place with `eks:ListAssociatedAccessPolicies` and `AmazonEKSViewPolicy`. `moved` blocks carry the existing `HeelerEKS` policy and attachment to their new addresses, so the plan shows no destroy. Setting `customer_managed_k8s_rbac = true` on an existing deployment detaches and deletes `HeelerEKS`.
+No input changes are required. The `Heeler` policy is updated in place: it now denies 70 reads that return stored customer payload or credentials, and allows `elasticloadbalancing:GetLoadBalancerWebACL`. The old `kinesis:Get*` deny is narrowed to `kinesis:GetRecords` and `kinesis:GetShardIterator`, so Kinesis configuration reads such as `kinesis:GetResourcePolicy` are allowed again. `HeelerEKS` is updated in place with `eks:ListAssociatedAccessPolicies` and `AmazonEKSViewPolicy`. `moved` blocks carry the existing `HeelerEKS` policy and attachment to their new addresses, so the plan shows no destroy. Setting `customer_managed_k8s_rbac = true` on an existing deployment detaches and deletes `HeelerEKS`.
 
 ## Upgrade from 1.0.0 to 2.0.0
 

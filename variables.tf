@@ -28,7 +28,7 @@ variable "external_id" {
 }
 
 variable "customer_managed_k8s_rbac" {
-  description = "Set true when Heeler's Kubernetes access comes from the heeler-inventory-reader ClusterRole you apply yourself instead of AmazonEKSAdminViewPolicy. Heeler then creates no EKS access entry and associates no access policy, so the module creates no HeelerEKS policy."
+  description = "Set true when Heeler's Kubernetes access comes from the heeler-inventory-reader ClusterRole you apply yourself instead of an AWS-managed EKS access policy (AmazonEKSAdminViewPolicy or AmazonEKSViewPolicy). Heeler then creates no EKS access entry and associates no access policy, so the module creates no HeelerEKS policy."
   type        = bool
   default     = false
 }

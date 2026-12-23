@@ -87,7 +87,7 @@ resource "aws_iam_policy" "heeler_read_only_policy" {
         Action = [
           "elasticloadbalancing:GetLoadBalancerWebACL",
           "lambda:GetFunction",
-          "ssm:SendCommand" # optional: EC2 workload analysis only; omit if the account runs no EC2 instances
+          "ssm:SendCommand" # EC2 workload analysis only
         ]
       }
     ]
