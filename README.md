@@ -24,10 +24,10 @@ No modules.
 
 | Name | Type |
 |------|------|
-| [aws_iam_policy.heeler_eks_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
+| [aws_iam_policy.heeler_eks_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource (not created when `customer_managed_k8s_rbac = true`) |
 | [aws_iam_policy.heeler_read_only_policy](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_policy) | resource |
 | [aws_iam_role.heeler](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role) | resource |
-| [aws_iam_role_policy_attachment.heeler_eks](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
+| [aws_iam_role_policy_attachment.heeler_eks](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource (not created when `customer_managed_k8s_rbac = true`) |
 | [aws_iam_role_policy_attachment.heeler_read_only](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 | [aws_iam_role_policy_attachment.read_only](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/iam_role_policy_attachment) | resource |
 
@@ -35,6 +35,7 @@ No modules.
 
 | Name | Description | Type | Default | Required |
 |------|-------------|------|---------|:--------:|
+| <a name="input_customer_managed_k8s_rbac"></a> [customer\_managed\_k8s\_rbac](#input\_customer\_managed\_k8s\_rbac) | Set true when Heeler's Kubernetes access comes from the heeler-inventory-reader ClusterRole you apply yourself instead of AmazonEKSAdminViewPolicy. Heeler then creates no EKS access entry and associates no access policy, so the module creates no HeelerEKS policy. | `bool` | `false` | no |
 | <a name="input_external_id"></a> [external\_id](#input\_external\_id) | External Id to use when Heeler assumes the role in the account. | `string` | n/a | yes |
 | <a name="input_heeler_eks_policy"></a> [heeler\_eks\_policy](#input\_heeler\_eks\_policy) | The name of the IAM Policy that is used for communication with EKS clusters | `string` | `"HeelerEKS"` | no |
 | <a name="input_heeler_policy_name"></a> [heeler\_policy\_name](#input\_heeler\_policy\_name) | The name of the IAM Policy that will be assigned to Heeler roles | `string` | `"Heeler"` | no |
@@ -52,6 +53,18 @@ Retrieve it after apply:
 ```bash
 terraform output -raw heeler_role_arn
 ```
+
+## Permissions
+
+The role gets three policies:
+
+1. `ReadOnlyAccess`.
+2. `Heeler`, which explicitly denies the reads `ReadOnlyAccess` grants that return stored customer payload or credentials (object bodies and versions, table items, stream records, queue and archived email messages, media, health and genomic records, Windows passwords and identity tokens), and allows `elasticloadbalancing:GetLoadBalancerWebACL`, `lambda:GetFunction` and `ssm:SendCommand`. `ssm:SendCommand` is used only for EC2 workload analysis.
+3. `HeelerEKS`, which lets Heeler create its own EKS access entry and associate `AmazonEKSAdminViewPolicy` or `AmazonEKSViewPolicy` with it. Set `customer_managed_k8s_rbac = true` if you grant Heeler cluster access with the `heeler-inventory-reader` ClusterRole instead; the module then creates no `HeelerEKS` policy.
+
+## Upgrade from 2.0.0 to 2.1.0
+
+No input changes are required. The `Heeler` policy is updated in place with the wider deny list and `elasticloadbalancing:GetLoadBalancerWebACL`, and `HeelerEKS` is updated in place with `eks:ListAssociatedAccessPolicies` and `AmazonEKSViewPolicy`. `moved` blocks carry the existing `HeelerEKS` policy and attachment to their new addresses, so the plan shows no destroy. Setting `customer_managed_k8s_rbac = true` on an existing deployment detaches and deletes `HeelerEKS`.
 
 ## Upgrade from 1.0.0 to 2.0.0
 

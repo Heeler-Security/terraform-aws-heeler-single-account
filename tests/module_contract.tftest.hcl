@@ -21,7 +21,7 @@ override_resource {
 }
 
 override_resource {
-  target = aws_iam_policy.heeler_eks_policy
+  target = aws_iam_policy.heeler_eks_policy[0]
   values = {
     arn = "arn:aws:iam::123456789012:policy/HeelerEKS"
   }
@@ -48,11 +48,11 @@ run "apply_single_attachment_contract" {
     condition = toset([
       aws_iam_role_policy_attachment.read_only.policy_arn,
       aws_iam_role_policy_attachment.heeler_read_only.policy_arn,
-      aws_iam_role_policy_attachment.heeler_eks.policy_arn,
+      aws_iam_role_policy_attachment.heeler_eks[0].policy_arn,
       ]) == toset([
       "arn:aws:iam::aws:policy/ReadOnlyAccess",
       aws_iam_policy.heeler_read_only_policy.arn,
-      aws_iam_policy.heeler_eks_policy.arn,
+      aws_iam_policy.heeler_eks_policy[0].arn,
     ])
     error_message = "All three policies must use dedicated role policy attachments."
   }
@@ -60,4 +60,17 @@ run "apply_single_attachment_contract" {
 
 run "second_plan_is_clean" {
   command = plan
+}
+
+run "customer_managed_k8s_rbac_omits_eks_policy" {
+  command = plan
+
+  variables {
+    customer_managed_k8s_rbac = true
+  }
+
+  assert {
+    condition     = length(aws_iam_policy.heeler_eks_policy) == 0 && length(aws_iam_role_policy_attachment.heeler_eks) == 0
+    error_message = "With customer_managed_k8s_rbac the module must create no HeelerEKS policy or attachment."
+  }
 }
